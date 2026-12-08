@@ -1,9 +1,5 @@
 {
   "spending_summary": {
-    "total_procurement_cost": 7370415.0,
-    "total_operational_cost": 3883507.5,
-    "total_labor_cost": 4959000.0,
-    "total_overhead": 1864522.5,
     "procurement_change": 12.5,
     "operational_change": 5.8,
     "labor_change": 7.3,
@@ -99,25 +95,25 @@
     {
       "category": "Raw Materials",
       "amount": 2562000,
-      "percentage": 42.5,
+      "percentage": 40.0,
       "change": 15.2
     },
     {
       "category": "Components",
       "amount": 2946000,
-      "percentage": 38.8,
+      "percentage": 30.0,
       "change": 10.5
     },
     {
       "category": "Equipment",
       "amount": 1442400,
-      "percentage": 19.0,
+      "percentage": 17.5,
       "change": 8.3
     },
     {
       "category": "Consumables",
       "amount": 1767000,
-      "percentage": 23.3,
+      "percentage": 12.5,
       "change": 12.7
     }
   ]

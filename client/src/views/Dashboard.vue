@@ -85,30 +85,30 @@
               <!-- Left: Donut Chart -->
               <div class="order-health-chart">
                 <svg viewBox="0 0 200 200" class="donut-svg-compact">
-                  <circle cx="100" cy="100" r="65" fill="none" stroke="#e2e8f0" stroke-width="25"/>
-                  <circle cx="100" cy="100" r="65" fill="none" stroke="#10b981" stroke-width="25"
-                    :stroke-dasharray="`${getCircleSegment(statusData.delivered)} 408`"
+                  <circle cx="100" cy="100" :r="DONUT_RADIUS" fill="none" stroke="var(--border)" stroke-width="25"/>
+                  <circle cx="100" cy="100" :r="DONUT_RADIUS" fill="none" stroke="var(--success)" stroke-width="25"
+                    :stroke-dasharray="`${getCircleSegment(statusData.delivered)} ${circumference}`"
                     stroke-dashoffset="0" transform="rotate(-90 100 100)"/>
-                  <circle cx="100" cy="100" r="65" fill="none" stroke="#3b82f6" stroke-width="25"
-                    :stroke-dasharray="`${getCircleSegment(statusData.shipped)} 408`"
+                  <circle cx="100" cy="100" :r="DONUT_RADIUS" fill="none" stroke="var(--info)" stroke-width="25"
+                    :stroke-dasharray="`${getCircleSegment(statusData.shipped)} ${circumference}`"
                     :stroke-dashoffset="`-${getCircleSegment(statusData.delivered)}`"
                     transform="rotate(-90 100 100)"/>
-                  <circle cx="100" cy="100" r="65" fill="none" stroke="#f59e0b" stroke-width="25"
-                    :stroke-dasharray="`${getCircleSegment(statusData.processing)} 408`"
+                  <circle cx="100" cy="100" :r="DONUT_RADIUS" fill="none" stroke="var(--warning)" stroke-width="25"
+                    :stroke-dasharray="`${getCircleSegment(statusData.processing)} ${circumference}`"
                     :stroke-dashoffset="`-${getCircleSegment(statusData.delivered) + getCircleSegment(statusData.shipped)}`"
                     transform="rotate(-90 100 100)"/>
-                  <circle cx="100" cy="100" r="65" fill="none" stroke="#ef4444" stroke-width="25"
-                    :stroke-dasharray="`${getCircleSegment(statusData.backordered)} 408`"
+                  <circle cx="100" cy="100" :r="DONUT_RADIUS" fill="none" stroke="var(--danger)" stroke-width="25"
+                    :stroke-dasharray="`${getCircleSegment(statusData.backordered)} ${circumference}`"
                     :stroke-dashoffset="`-${getCircleSegment(statusData.delivered) + getCircleSegment(statusData.shipped) + getCircleSegment(statusData.processing)}`"
                     transform="rotate(-90 100 100)"/>
                   <text x="100" y="90" text-anchor="middle" class="donut-center-label">{{ t('dashboard.orderHealth.total') }}</text>
                   <text x="100" y="120" text-anchor="middle" class="donut-center-value">{{ orderHealthMetrics.totalOrders }}</text>
                 </svg>
                 <div class="donut-legend-compact">
-                  <div class="legend-item-compact"><span class="legend-dot" style="background: #10b981"></span>{{ t('status.delivered') }}</div>
-                  <div class="legend-item-compact"><span class="legend-dot" style="background: #3b82f6"></span>{{ t('status.shipped') }}</div>
-                  <div class="legend-item-compact"><span class="legend-dot" style="background: #f59e0b"></span>{{ t('status.processing') }}</div>
-                  <div class="legend-item-compact"><span class="legend-dot" style="background: #ef4444"></span>{{ t('status.backordered') }}</div>
+                  <div class="legend-item-compact"><span class="legend-dot" style="background: var(--success)"></span>{{ t('status.delivered') }}</div>
+                  <div class="legend-item-compact"><span class="legend-dot" style="background: var(--info)"></span>{{ t('status.shipped') }}</div>
+                  <div class="legend-item-compact"><span class="legend-dot" style="background: var(--warning)"></span>{{ t('status.processing') }}</div>
+                  <div class="legend-item-compact"><span class="legend-dot" style="background: var(--danger)"></span>{{ t('status.backordered') }}</div>
                 </div>
               </div>
 
@@ -147,10 +147,10 @@
               <div v-for="cat in categoryData" :key="cat.name" class="h-bar-item">
                 <div class="h-bar-label">{{ translateCategory(cat.name) }}</div>
                 <div class="h-bar-container">
-                  <div class="h-bar" :style="{ width: (cat.value / maxCategoryValue * 100) + '%', background: cat.color }">
-                    <span class="h-bar-value">{{ selectedCurrency === 'JPY' ? formatCurrency(cat.value, selectedCurrency) : `$${(cat.value / 1000).toFixed(1)}K` }}</span>
-                  </div>
+                  <div class="h-bar" :style="{ width: (cat.value / maxCategoryValue * 100) + '%', background: cat.color }"></div>
                 </div>
+                <!-- Value sits in its own column so long yen amounts are never clipped by the bar -->
+                <div class="h-bar-value">{{ formatCurrency(cat.value, selectedCurrency) }}</div>
               </div>
             </div>
             <div v-else class="no-data">{{ t('dashboard.inventoryShortages.noData') }}</div>
@@ -180,13 +180,19 @@
                   <th>{{ t('dashboard.inventoryShortages.shortage') }}</th>
                   <th>{{ t('dashboard.inventoryShortages.daysDelayed') }}</th>
                   <th>{{ t('dashboard.inventoryShortages.priority') }}</th>
-                  <th>Actions</th>
+                  <th>{{ t('views.dashboard.actions') }}</th>
                 </tr>
               </thead>
               <tbody>
                 <tr
                   v-for="item in backlogItems"
                   :key="item.id"
+                  class="clickable-row"
+                  tabindex="0"
+                  role="button"
+                  :aria-label="`${t('common.viewDetails')}: ${item.order_id}`"
+                  @keydown.enter.self.prevent="showBacklogDetail(item)"
+                  @keydown.space.self.prevent="showBacklogDetail(item)"
                 >
                   <td @click="showBacklogDetail(item)" style="cursor: pointer;"><strong>{{ item.order_id }}</strong></td>
                   <td @click="showBacklogDetail(item)" style="cursor: pointer;"><strong>{{ item.item_sku }}</strong></td>
@@ -199,8 +205,8 @@
                     </span>
                   </td>
                   <td @click="showBacklogDetail(item)" style="cursor: pointer;">
-                    <span :style="{ color: item.days_delayed > 7 ? '#ef4444' : '#f59e0b', fontWeight: 600 }">
-                      {{ item.days_delayed }} {{ t('dashboard.inventoryShortages.days') }}
+                    <span :style="{ color: item.days_delayed > 7 ? 'var(--danger)' : 'var(--warning)', fontWeight: 600 }">
+                      {{ daysLabel(item.days_delayed) }}
                     </span>
                   </td>
                   <td @click="showBacklogDetail(item)" style="cursor: pointer;">
@@ -253,7 +259,12 @@
                   v-for="item in topProducts"
                   :key="item.sku"
                   class="clickable-row"
+                  tabindex="0"
+                  role="button"
+                  :aria-label="`${t('common.viewDetails')}: ${item.sku}`"
                   @click="showProductDetail(item)"
+                  @keydown.enter.self.prevent="showProductDetail(item)"
+                  @keydown.space.self.prevent="showProductDetail(item)"
                 >
                   <td><strong>{{ translateProductName(item.name) }}</strong></td>
                   <td>{{ item.sku }}</td>
@@ -292,6 +303,7 @@
       :mode="poModalMode"
       @close="showPOModal = false"
       @po-created="handlePOCreated"
+      @conflict="reloadBacklog"
     />
   </div>
 </template>
@@ -339,8 +351,8 @@ export default {
       getCurrentFilters
     } = useFilters()
 
-    const ordersData = ref({ fulfilled: 187, goal: 200 })
-    const fillRate = ref(96.8)
+    // Singular/plural for English; Japanese keys are identical for both forms
+    const daysLabel = (count) => t(count === 1 ? 'views.dashboard.dayOne' : 'views.dashboard.dayOther', { count })
 
     const revenueGoal = computed(() => {
       // $800K per month, so if looking at all months (12 months), goal is 12 * 800K = 9.6M
@@ -349,13 +361,6 @@ export default {
         return monthlyGoal * 12 // $9,600,000 for the full year
       }
       return monthlyGoal // $800,000 for a single month
-    })
-
-    const revenueGoalDisplay = computed(() => {
-      if (revenueGoal.value >= 1000000) {
-        return `$${(revenueGoal.value / 1000000).toFixed(1)}M`
-      }
-      return `$${(revenueGoal.value / 1000).toFixed(0)}K`
     })
 
     const statusData = computed(() => {
@@ -367,9 +372,21 @@ export default {
       return counts
     })
 
+    // Derived from the loaded (filtered) orders. The goal of 200 has no data
+    // source and remains a fixed target.
+    const ordersData = computed(() => ({ fulfilled: statusData.value.delivered, goal: 200 }))
+
+    // Fill rate: share of orders not backordered (0 when there are no orders)
+    const fillRate = computed(() => {
+      const total = allOrders.value.length
+      if (total === 0) return 0
+      return Math.round((1 - statusData.value.backordered / total) * 1000) / 10
+    })
+
     const orderHealthMetrics = computed(() => {
       const totalOrders = allOrders.value.length
-      const totalValue = allOrders.value.reduce((sum, order) => sum + (order.total_value || 0), 0)
+      // Round USD once (same as the KPI card) so yen conversion matches everywhere
+      const totalValue = Math.round(allOrders.value.reduce((sum, order) => sum + (order.total_value || 0), 0))
       const avgOrderValue = totalOrders > 0 ? totalValue / totalOrders : 0
 
       // Calculate on-time delivery rate (delivered orders that arrived on or before expected date)
@@ -411,7 +428,7 @@ export default {
       const categoryMap = {}
 
       // Use a single neutral slate/gray color for all categories
-      const singleColor = '#64748b' // Neutral slate gray color
+      const singleColor = 'var(--accent)' // Neutral slate gray color
 
       // Get SKUs from orders in the filtered time period
       const orderedSkus = new Set()
@@ -560,28 +577,47 @@ export default {
       return allBacklogItems.value.filter(b => validSkus.has(b.item_sku))
     })
 
+    // Monotonic id so a slow earlier response cannot overwrite a newer one
+    let requestId = 0
+
     const loadData = async () => {
+      const id = ++requestId
+      loading.value = true
+      error.value = null
       try {
-        loading.value = true
         const filters = getCurrentFilters()
 
-        const [summaryData, ordersData, inventoryData, backlogData] = await Promise.all([
+        const [summaryData, ordersResult, inventoryData, backlogData] = await Promise.all([
           api.getDashboardSummary(filters),
           api.getOrders(filters),
           api.getInventory(filters),
           api.getBacklog()
         ])
 
+        if (id !== requestId) return
         summary.value = summaryData
-        allOrders.value = ordersData
+        allOrders.value = ordersResult
         inventoryItems.value = inventoryData
         allBacklogItems.value = backlogData
       } catch (err) {
-        error.value = 'Failed to load dashboard data: ' + err.message
+        if (id !== requestId) return
+        error.value = `${t('views.dashboard.errorPrefix')}: ${err.message}`
       } finally {
-        loading.value = false
+        if (id === requestId) loading.value = false
       }
     }
+
+    // Refresh only the backlog so rows reflect the server's purchase-order state
+    const reloadBacklog = async () => {
+      try {
+        allBacklogItems.value = await api.getBacklog()
+      } catch (err) {
+        console.error('Failed to refresh backlog:', err)
+      }
+    }
+
+    const DONUT_RADIUS = 65
+    const circumference = 2 * Math.PI * DONUT_RADIUS
 
     const calculatePercentage = (value, goal) => {
       return ((value / goal) * 100).toFixed(2)
@@ -593,8 +629,10 @@ export default {
              statusData.value.processing + statusData.value.backordered
     })
 
+    // Segment lengths and the dasharray gap share one circumference so the
+    // segments sum exactly to the ring
     const getCircleSegment = (value) => {
-      return totalOrders.value > 0 ? (value / totalOrders.value) * 440 : 0
+      return totalOrders.value > 0 ? (value / totalOrders.value) * circumference : 0
     }
 
     const getStockBadge = (level) => {
@@ -672,6 +710,8 @@ export default {
         item.purchase_order = poData
       }
       showPOModal.value = false
+      // Re-sync with the server so the row flips to 'View PO'
+      reloadBacklog()
     }
 
     // Watch for filter changes and reload data
@@ -704,7 +744,10 @@ export default {
       translatePriority,
       formatDate,
       revenueGoal,
-      revenueGoalDisplay,
+      daysLabel,
+      reloadBacklog,
+      DONUT_RADIUS,
+      circumference,
       showProductModal,
       selectedProduct,
       showProductDetail,
@@ -738,7 +781,7 @@ export default {
 
 .header-meta {
   font-size: 0.813rem;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .kpi-section {
@@ -748,7 +791,7 @@ export default {
 .section-title {
   font-size: 1rem;
   font-weight: 600;
-  color: #475569;
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 1rem;
@@ -756,13 +799,14 @@ export default {
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 1rem;
 }
 
 .kpi-card {
-  background: white;
-  border: 1px solid #e2e8f0;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 1rem;
 }
@@ -774,49 +818,60 @@ export default {
 .kpi-label {
   font-size: 0.813rem;
   font-weight: 600;
-  color: #64748b;
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.025em;
 }
 
 .kpi-value {
-  font-size: 2rem;
+  /* Scale down for long values such as yen totals and wrap rather than overflow */
+  font-size: clamp(1.25rem, 2.2vw, 2rem);
+  overflow-wrap: anywhere;
+  min-width: 0;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text);
   margin-bottom: 0.5rem;
   letter-spacing: -0.025em;
 }
 
 .kpi-goal {
   font-size: 0.813rem;
-  color: #64748b;
+  color: var(--text-muted);
   margin-bottom: 0.75rem;
 }
 
 .kpi-progress-bar {
   width: 100%;
   height: 6px;
-  background: #f1f5f9;
+  background: var(--surface-2);
   border-radius: 3px;
   overflow: hidden;
 }
 
 .kpi-progress {
   height: 100%;
-  background: #3b82f6;
+  background: var(--accent);
   border-radius: 3px;
   transition: width 0.6s ease;
 }
 
 .kpi-progress.success {
-  background: #10b981;
+  background: var(--success);
 }
 
 .charts-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  /* minmax(0, 1fr) lets cards shrink below their content width instead of overflowing the page */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.25rem;
   margin-bottom: 1.5rem;
+}
+
+/* Two side-by-side cards are too narrow for the bar and donut charts on tablets and phones */
+@media (max-width: 900px) {
+  .charts-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .chart-card.full-width {
@@ -850,7 +905,7 @@ export default {
   align-items: center;
   gap: 0.625rem;
   font-size: 0.875rem;
-  color: #475569;
+  color: var(--text-muted);
 }
 
 .legend-dot {
@@ -869,6 +924,10 @@ export default {
   min-height: 240px;
 }
 
+@media (max-width: 640px) {
+  .order-health-container { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+}
+
 .order-health-chart {
   display: flex;
   flex-direction: column;
@@ -885,7 +944,7 @@ export default {
 
 .donut-center-label {
   font-size: 12px;
-  fill: #64748b;
+  fill: var(--text-muted);
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -893,7 +952,7 @@ export default {
 
 .donut-center-value {
   font-size: 36px;
-  fill: #0f172a;
+  fill: var(--text);
   font-weight: 700;
 }
 
@@ -908,11 +967,12 @@ export default {
   align-items: center;
   gap: 0.5rem;
   font-size: 0.875rem;
-  color: #475569;
+  color: var(--text-muted);
   font-weight: 500;
 }
 
 .order-health-metrics {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -926,11 +986,12 @@ export default {
   gap: 0.375rem;
   text-align: center;
   width: 100%;
+  min-width: 0;
 }
 
 .health-metric-label {
   font-size: 0.688rem;
-  color: #64748b;
+  color: var(--text-muted);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -939,23 +1000,34 @@ export default {
 .health-metric-value {
   font-size: 1.75rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text);
   letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.clickable-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (max-width: 640px) {
+  .health-metric-value { font-size: 1.375rem; }
 }
 
 .metric-good {
-  color: #10b981;
+  color: var(--success);
 }
 
 .metric-warning {
-  color: #f59e0b;
+  color: var(--warning);
 }
 
 .metric-bad {
-  color: #ef4444;
+  color: var(--danger);
 }
 
 .horizontal-bar-chart {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -963,6 +1035,7 @@ export default {
 }
 
 .h-bar-item {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -973,31 +1046,40 @@ export default {
   min-width: 120px;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #475569;
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
 .h-bar-container {
   flex: 1;
+  min-width: 0;
   height: 32px;
-  background: #f8fafc;
+  background: var(--surface-2);
   border-radius: 6px;
   overflow: hidden;
 }
 
 .h-bar {
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding-right: 0.75rem;
   transition: width 0.6s ease;
 }
 
 .h-bar-value {
+  min-width: 7.5rem;
+  flex-shrink: 0;
+  text-align: right;
   font-size: 0.813rem;
   font-weight: 700;
-  color: white;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* Narrow screens: shrink label and value columns so the row fits inside the card */
+@media (max-width: 640px) {
+  .h-bar-item { gap: 0.5rem; }
+  .h-bar-label { width: 80px; min-width: 80px; }
+  .h-bar-value { min-width: 5.5rem; font-size: 0.75rem; }
+  .horizontal-bar-chart { padding: 0; }
 }
 
 .line-chart {
@@ -1012,8 +1094,8 @@ export default {
   justify-content: space-between;
   padding-right: 1rem;
   font-size: 0.75rem;
-  color: #94a3b8;
-  border-right: 1px solid #e2e8f0;
+  color: var(--text-muted);
+  border-right: 1px solid var(--border);
 }
 
 .line-chart-area {
@@ -1046,40 +1128,40 @@ export default {
   width: 100%;
   max-width: 60px;
   min-height: 8px;
-  background: #3b82f6;
+  background: var(--accent);
   border-radius: 6px 6px 0 0;
   transition: all 0.3s ease;
   cursor: pointer;
-  box-shadow: 0 2px 4px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 2px 6px var(--accent-soft);
 }
 
 .line-bar.empty-bar {
-  background: #e2e8f0;
-  box-shadow: none;
+  background: var(--border);
+  box-shadow: var(--shadow);
   min-height: 4px;
 }
 
 .line-bar:hover {
-  background: #2563eb;
+  background: var(--accent-hover);
   transform: scaleY(1.05);
 }
 
 .line-bar.empty-bar:hover {
-  background: #cbd5e1;
+  background: var(--border);
   transform: none;
 }
 
 .line-bar-label {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #64748b;
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
 .no-data {
   padding: 2rem;
   text-align: center;
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 0.875rem;
 }
 
@@ -1095,12 +1177,12 @@ export default {
 .success-icon {
   width: 48px;
   height: 48px;
-  color: #10b981;
+  color: var(--success);
 }
 
 .no-backlog-text {
   font-size: 1.125rem;
-  color: #10b981;
+  color: var(--success);
   font-weight: 600;
   margin: 0;
 }
@@ -1111,7 +1193,7 @@ export default {
 }
 
 .clickable-row:hover {
-  background: #eff6ff !important;
+  background: var(--accent-soft) !important;
 }
 
 /* Tasks Card Styles */
@@ -1132,7 +1214,7 @@ export default {
 .task-input {
   flex: 1;
   padding: 0.75rem;
-  border: 2px solid #e2e8f0;
+  border: 2px solid var(--border);
   border-radius: 8px;
   font-size: 0.95rem;
   transition: border-color 0.2s ease;
@@ -1140,13 +1222,13 @@ export default {
 
 .task-input:focus {
   outline: none;
-  border-color: #667eea;
+  border-color: var(--accent);
 }
 
 .task-add-btn {
   padding: 0.75rem 1.5rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   border-radius: 8px;
   font-weight: 600;
@@ -1166,7 +1248,7 @@ export default {
 .no-tasks {
   text-align: center;
   padding: 2rem;
-  color: #64748b;
+  color: var(--text-muted);
   font-style: italic;
 }
 
@@ -1181,15 +1263,15 @@ export default {
   align-items: center;
   gap: 0.75rem;
   padding: 0.75rem;
-  background: #f8fafc;
+  background: var(--surface-2);
   border-radius: 8px;
   border: 2px solid transparent;
   transition: all 0.2s ease;
 }
 
 .task-item:hover {
-  border-color: #e2e8f0;
-  background: white;
+  border-color: var(--border);
+  background: var(--surface);
 }
 
 .task-item.completed {
@@ -1198,29 +1280,29 @@ export default {
 
 .task-item.completed .task-text {
   text-decoration: line-through;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .task-checkbox {
   width: 20px;
   height: 20px;
   cursor: pointer;
-  accent-color: #667eea;
+  accent-color: var(--accent);
 }
 
 .task-text {
   flex: 1;
   cursor: pointer;
   user-select: none;
-  color: #0f172a;
+  color: var(--text);
   font-size: 0.95rem;
 }
 
 .task-delete-btn {
   width: 28px;
   height: 28px;
-  background: #ef4444;
-  color: white;
+  background: var(--danger);
+  color: var(--on-accent);
   border: none;
   border-radius: 6px;
   font-size: 1.25rem;
@@ -1234,7 +1316,7 @@ export default {
 }
 
 .task-delete-btn:hover {
-  background: #dc2626;
+  background: var(--danger);
   transform: scale(1.1);
 }
 
@@ -1250,24 +1332,24 @@ export default {
 }
 
 .po-button.create {
-  background: #3b82f6;
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .po-button.create:hover {
-  background: #2563eb;
+  background: var(--accent-hover);
   transform: translateY(-1px);
-  box-shadow: 0 2px 4px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 2px 6px var(--accent-soft);
 }
 
 .po-button.view {
-  background: #64748b;
-  color: white;
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .po-button.view:hover {
-  background: #475569;
+  background: var(--border);
   transform: translateY(-1px);
-  box-shadow: 0 2px 4px rgba(100, 116, 139, 0.3);
+  box-shadow: 0 2px 6px var(--accent-soft);
 }
 </style>

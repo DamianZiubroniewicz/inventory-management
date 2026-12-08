@@ -1,12 +1,23 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="isOpen" class="modal-overlay" @click="close">
-        <div class="modal-container tasks-modal-container" @click.stop>
+      <div v-if="isOpen" class="modal-overlay" @mousedown="overlayHandlers.onMousedown" @click="overlayHandlers.onClick">
+        <div
+          ref="dialogRef"
+          class="modal-container tasks-modal-container"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tasks-dialog-title"
+          tabindex="-1"
+        >
           <div class="modal-header">
-            <h3 class="modal-title">{{ t('tasks.title') }}</h3>
-            <button class="close-button" @click="close">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <h3 id="tasks-dialog-title" class="modal-title">
+              {{ t('tasks.title') }}
+              <!-- "Open" = not completed; same definition as the profile menu badge -->
+              <span class="open-count">{{ t('shell.openTasks', { count: openCount }) }}</span>
+            </h3>
+            <button type="button" class="close-button" :aria-label="t('shell.closeDialog')" @click="close">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
               </svg>
             </button>
@@ -54,7 +65,7 @@
                 </div>
 
                 <div class="form-group-btn">
-                  <button @click="handleAddTask" class="task-add-btn" :disabled="!newTask.title.trim() || !newTask.dueDate">
+                  <button type="button" @click="handleAddTask" class="task-add-btn" :disabled="!newTask.title.trim() || !newTask.dueDate">
                     {{ t('tasks.addTask') }}
                   </button>
                 </div>
@@ -79,14 +90,21 @@
                   <div class="task-check-title">
                     <input
                       type="checkbox"
+                      :aria-label="task.title"
                       :checked="task.status === 'completed'"
                       @change="$emit('toggle-task', task.id)"
                       class="task-checkbox"
                     />
                     <span class="task-title" @click="$emit('toggle-task', task.id)">{{ task.title }}</span>
                   </div>
-                  <button @click="$emit('delete-task', task.id)" class="task-delete-btn" title="Delete task">
-                    ×
+                  <button
+                    type="button"
+                    class="task-delete-btn"
+                    :title="t('shell.deleteTask')"
+                    :aria-label="`${t('shell.deleteTask')}: ${task.title}`"
+                    @click="$emit('delete-task', task.id)"
+                  >
+                    <span aria-hidden="true">&times;</span>
                   </button>
                 </div>
 
@@ -101,7 +119,11 @@
                     </svg>
                     {{ formatDueDate(task.dueDate) }}
                   </div>
-                  <span class="status-badge" :class="getStatusClass(task.dueDate, task.status)">
+                  <span
+                    v-if="task.status === 'completed' || parseDueDate(task.dueDate)"
+                    class="status-badge"
+                    :class="getStatusClass(task.dueDate, task.status)"
+                  >
                     {{ getStatusText(task.dueDate, task.status) }}
                   </span>
                 </div>
@@ -110,7 +132,7 @@
           </div>
 
           <div class="modal-footer">
-            <button class="btn-secondary" @click="close">{{ t('profileDetails.close') }}</button>
+            <button type="button" class="btn-secondary" @click="close">{{ t('profileDetails.close') }}</button>
           </div>
         </div>
       </div>
@@ -120,6 +142,7 @@
 
 <script>
 import { ref, computed } from 'vue'
+import { useModal } from '../composables/useModal'
 import { useI18n } from '../composables/useI18n'
 
 export default {
@@ -132,6 +155,11 @@ export default {
     tasks: {
       type: Array,
       default: () => []
+    },
+    // Number of open (not completed) tasks, computed by the parent
+    openCount: {
+      type: Number,
+      default: 0
     }
   },
   emits: ['close', 'add-task', 'delete-task', 'toggle-task'],
@@ -152,6 +180,20 @@ export default {
       emit('close')
     }
 
+    // Shared Escape, focus trap/restore and overlay-press handling
+    const { dialogRef, overlayHandlers } = useModal(() => props.isOpen, close)
+
+    // Strict YYYY-MM-DD parsing as a local date. Returns null for anything
+    // missing or malformed (including impossible dates like 2025-02-30).
+    const parseDueDate = (value) => {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '')
+      if (!match) return null
+      const [, y, m, d] = match.map(Number)
+      const date = new Date(y, m - 1, d)
+      if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return null
+      return date
+    }
+
     const handleAddTask = () => {
       if (newTask.value.title.trim() && newTask.value.dueDate) {
         emit('add-task', {
@@ -168,11 +210,11 @@ export default {
     }
 
     const formatDueDate = (dateString) => {
-      const date = new Date(dateString)
+      const date = parseDueDate(dateString)
+      if (!date) return t('shell.noDueDate')
       const today = new Date()
       today.setHours(0, 0, 0, 0)
-      const dueDate = new Date(date)
-      dueDate.setHours(0, 0, 0, 0)
+      const dueDate = date
 
       const diffTime = dueDate - today
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
@@ -196,10 +238,11 @@ export default {
     const getStatusClass = (dueDate, status) => {
       if (status === 'completed') return 'completed'
 
+      const due = parseDueDate(dueDate)
+      // No valid due date: neutral state (badge is hidden in the template)
+      if (!due) return 'upcoming'
       const today = new Date()
       today.setHours(0, 0, 0, 0)
-      const due = new Date(dueDate)
-      due.setHours(0, 0, 0, 0)
 
       const diffTime = due - today
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
@@ -231,6 +274,9 @@ export default {
 
     return {
       t,
+      dialogRef,
+      overlayHandlers,
+      parseDueDate,
       newTask,
       sortedTasks,
       close,
@@ -251,7 +297,7 @@ export default {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -259,9 +305,9 @@ export default {
 }
 
 .modal-container {
-  background: white;
+  background: var(--surface);
   border-radius: 12px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--shadow);
   width: 90%;
   max-width: 700px;
   max-height: 85vh;
@@ -278,20 +324,31 @@ export default {
   justify-content: space-between;
   align-items: center;
   padding: 1.5rem 2rem;
-  border-bottom: 2px solid #e2e8f0;
+  border-bottom: 2px solid var(--border);
 }
 
 .modal-title {
   font-size: 1.5rem;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text);
   margin: 0;
+}
+
+.open-count {
+  margin-left: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.modal-container:focus {
+  outline: none;
 }
 
 .close-button {
   background: none;
   border: none;
-  color: #64748b;
+  color: var(--text-muted);
   cursor: pointer;
   padding: 0.5rem;
   display: flex;
@@ -302,8 +359,8 @@ export default {
 }
 
 .close-button:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .modal-body {
@@ -314,7 +371,7 @@ export default {
 
 .modal-footer {
   padding: 1.5rem 2rem;
-  border-top: 2px solid #e2e8f0;
+  border-top: 2px solid var(--border);
   display: flex;
   justify-content: flex-end;
   gap: 1rem;
@@ -322,8 +379,8 @@ export default {
 
 .btn-secondary {
   padding: 0.75rem 1.5rem;
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--surface-2);
+  color: var(--text);
   border: none;
   border-radius: 8px;
   font-weight: 600;
@@ -332,12 +389,12 @@ export default {
 }
 
 .btn-secondary:hover {
-  background: #e2e8f0;
+  background: var(--border);
 }
 
 /* Task Form */
 .task-form {
-  background: #f8fafc;
+  background: var(--surface-2);
   border-radius: 12px;
   padding: 1.5rem;
   margin-bottom: 1.5rem;
@@ -345,6 +402,7 @@ export default {
 
 .form-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
   margin-bottom: 1rem;
 }
@@ -372,13 +430,16 @@ export default {
 label {
   font-size: 0.875rem;
   font-weight: 600;
-  color: #475569;
+  color: var(--text);
 }
 
 .task-input,
 .task-select {
   padding: 0.75rem;
-  border: 2px solid #e2e8f0;
+  background: var(--surface-2);
+  color: var(--text);
+  color-scheme: dark;
+  border: 2px solid var(--border);
   border-radius: 8px;
   font-size: 0.95rem;
   transition: border-color 0.2s ease;
@@ -388,18 +449,18 @@ label {
 .task-input:focus,
 .task-select:focus {
   outline: none;
-  border-color: #667eea;
+  border-color: var(--accent);
 }
 
 .task-select {
   cursor: pointer;
-  background: white;
+  background: var(--surface-2);
 }
 
 .task-add-btn {
   padding: 0.75rem 1.75rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
+  color: var(--on-accent);
   border: none;
   border-radius: 8px;
   font-weight: 600;
@@ -420,14 +481,14 @@ label {
 
 .tasks-divider {
   height: 1px;
-  background: #e2e8f0;
+  background: var(--border);
   margin: 2rem 0;
 }
 
 .no-tasks {
   text-align: center;
   padding: 3rem;
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 1.1rem;
   font-style: italic;
 }
@@ -439,28 +500,28 @@ label {
 }
 
 .task-item {
-  background: white;
-  border: 2px solid #e2e8f0;
+  background: var(--surface);
+  border: 2px solid var(--border);
   border-radius: 10px;
   padding: 1rem 1.25rem;
   transition: all 0.2s ease;
 }
 
 .task-item:hover {
-  border-color: #cbd5e1;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  border-color: var(--text-muted);
+  box-shadow: var(--shadow);
 }
 
 .task-item.priority-high {
-  border-left: 4px solid #dc2626;
+  border-left: 4px solid var(--danger);
 }
 
 .task-item.priority-medium {
-  border-left: 4px solid #f59e0b;
+  border-left: 4px solid var(--warning);
 }
 
 .task-item.priority-low {
-  border-left: 4px solid #2563eb;
+  border-left: 4px solid var(--accent);
 }
 
 .task-item.completed {
@@ -476,6 +537,7 @@ label {
 }
 
 .task-check-title {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -486,7 +548,7 @@ label {
   width: 20px;
   height: 20px;
   cursor: pointer;
-  accent-color: #667eea;
+  accent-color: var(--accent);
   flex-shrink: 0;
 }
 
@@ -494,7 +556,7 @@ label {
   flex: 1;
   cursor: pointer;
   user-select: none;
-  color: #0f172a;
+  color: var(--text);
   font-size: 1rem;
   font-weight: 600;
   line-height: 1.4;
@@ -502,14 +564,14 @@ label {
 
 .task-item.completed .task-title {
   text-decoration: line-through;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .task-delete-btn {
   width: 28px;
   height: 28px;
-  background: #ef4444;
-  color: white;
+  background: var(--danger);
+  color: var(--on-accent);
   border: none;
   border-radius: 6px;
   font-size: 1.25rem;
@@ -524,7 +586,7 @@ label {
 }
 
 .task-delete-btn:hover {
-  background: #dc2626;
+  background: var(--danger);
   transform: scale(1.1);
 }
 
@@ -544,18 +606,18 @@ label {
 }
 
 .priority-badge.high {
-  background: #fecaca;
-  color: #991b1b;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .priority-badge.medium {
-  background: #fed7aa;
-  color: #92400e;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
 .priority-badge.low {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--info-soft);
+  color: var(--info);
 }
 
 .task-due-date {
@@ -563,11 +625,11 @@ label {
   align-items: center;
   gap: 0.5rem;
   font-size: 0.813rem;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .task-due-date svg {
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .status-badge {
@@ -579,23 +641,23 @@ label {
 }
 
 .status-badge.overdue {
-  background: #fecaca;
-  color: #991b1b;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .status-badge.urgent {
-  background: #fed7aa;
-  color: #92400e;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
 .status-badge.upcoming {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--info-soft);
+  color: var(--info);
 }
 
 .status-badge.completed {
-  background: #d1fae5;
-  color: #065f46;
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 /* Modal transitions */

@@ -1,35 +1,37 @@
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from datetime import datetime, timedelta
+from fastapi.responses import JSONResponse
+import re
+import threading
+from datetime import date, datetime, timedelta
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
 
 app = FastAPI(title="Factory Inventory Management System")
 
-# Quarter mapping for date filtering
-QUARTER_MAP = {
-    'Q1-2025': ['2025-01', '2025-02', '2025-03'],
-    'Q2-2025': ['2025-04', '2025-05', '2025-06'],
-    'Q3-2025': ['2025-07', '2025-08', '2025-09'],
-    'Q4-2025': ['2025-10', '2025-11', '2025-12']
-}
+# Accepted `month` values: 'all', a month (2025-09) or a quarter (Q3-2025).
+# Anything else is rejected with 422 instead of silently returning all data.
+MONTH_PATTERN = r'^(all|\d{4}-(0[1-9]|1[0-2])|Q[1-4]-\d{4})$'
+MONTH_QUERY = Query(None, pattern=MONTH_PATTERN)
+
+def quarter_of(order_date: str) -> Optional[str]:
+    """Quarter label (e.g. 'Q3-2025') derived from an ISO date string, or None if unparseable."""
+    match = re.match(r'^(\d{4})-(0[1-9]|1[0-2])', order_date or '')
+    if not match:
+        return None
+    return f"Q{(int(match.group(2)) - 1) // 3 + 1}-{match.group(1)}"
 
 def filter_by_month(items: list, month: Optional[str]) -> list:
-    """Filter items by month/quarter based on order_date field"""
+    """Filter items by month (YYYY-MM) or quarter (Qn-YYYY) based on order_date field"""
     if not month or month == 'all':
         return items
 
     if month.startswith('Q'):
-        # Handle quarters
-        if month in QUARTER_MAP:
-            months = QUARTER_MAP[month]
-            return [item for item in items if any(m in item.get('order_date', '') for m in months)]
-    else:
-        # Direct month match
-        return [item for item in items if month in item.get('order_date', '')]
-
-    return items
+        return [item for item in items if quarter_of(item.get('order_date', '')) == month]
+    # Exact month match on the YYYY-MM prefix (a substring match would let '2025-1' hit Oct-Dec)
+    return [item for item in items if item.get('order_date', '')[:7] == month]
 
 def apply_filters(items: list, warehouse: Optional[str] = None, category: Optional[str] = None,
                  status: Optional[str] = None) -> list:
@@ -37,7 +39,8 @@ def apply_filters(items: list, warehouse: Optional[str] = None, category: Option
     filtered = items
 
     if warehouse and warehouse != 'all':
-        filtered = [item for item in filtered if item.get('warehouse') == warehouse]
+        # Case-insensitive, consistent with category and status
+        filtered = [item for item in filtered if (item.get('warehouse') or '').lower() == warehouse.lower()]
 
     if category and category != 'all':
         filtered = [item for item in filtered if item.get('category', '').lower() == category.lower()]
@@ -46,6 +49,13 @@ def apply_filters(items: list, warehouse: Optional[str] = None, category: Option
         filtered = [item for item in filtered if item.get('status', '').lower() == status.lower()]
 
     return filtered
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request, exc: RequestValidationError):
+    """Return 422 without echoing the rejected input: a body value of Infinity/NaN would
+    otherwise make the default handler fail to serialise its own error (500)."""
+    errors = [{'loc': e['loc'], 'msg': e['msg'], 'type': e['type']} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={'detail': errors})
 
 # CORS middleware
 app.add_middleware(
@@ -118,13 +128,54 @@ class PurchaseOrder(BaseModel):
     created_date: str
     notes: Optional[str] = None
 
+# Sanity bounds for purchase order inputs
+MAX_PO_QUANTITY = 1_000_000
+MAX_PO_UNIT_COST = 1_000_000
+
 class CreatePurchaseOrderRequest(BaseModel):
     backlog_item_id: str
     supplier_name: str
-    quantity: int
-    unit_cost: float
+    quantity: int = Field(gt=0, le=MAX_PO_QUANTITY)
+    unit_cost: float = Field(ge=0, le=MAX_PO_UNIT_COST, allow_inf_nan=False)
     expected_delivery_date: str
     notes: Optional[str] = None
+
+    @field_validator('supplier_name')
+    @classmethod
+    def supplier_not_blank(cls, v):
+        v = v.strip()
+        if not v:
+            raise ValueError('supplier_name must not be blank')
+        return v
+
+    @field_validator('expected_delivery_date')
+    @classmethod
+    def delivery_date_valid(cls, v):
+        # Accept a plain date or a full ISO datetime; both must be real calendar values
+        try:
+            datetime.fromisoformat(v)
+        except ValueError:
+            raise ValueError('expected_delivery_date must be a valid ISO date')
+        return v
+
+# Ids for tasks created through the API start high so they never collide with the
+# frontend's mock task ids, which the UI checks first.
+NEXT_TASK_ID_START = 1000
+
+# Guards check-then-append sequences and id counters; sync endpoints run in a thread pool.
+create_lock = threading.Lock()
+# Monotonic id counters. Deriving ids from len(list)+1 reuses ids after deletes and duplicates them.
+id_counters = {'restock': 1, 'purchase_order': 1, 'task': NEXT_TASK_ID_START}
+
+def next_id(name: str) -> int:
+    """Return the next id for a counter. Callers must hold create_lock."""
+    value = id_counters[name]
+    id_counters[name] += 1
+    return value
+
+def reset_id_counters() -> None:
+    """Restart all counters (used by tests; the server only ever counts up)."""
+    id_counters.update({'restock': 1, 'purchase_order': 1, 'task': NEXT_TASK_ID_START})
 
 # Restocking
 # Stand-in for real supplier data (none exists in the demo dataset): typical days
@@ -167,7 +218,7 @@ class RestockOrderLine(BaseModel):
     quantity: int = Field(gt=0)
 
 class CreateRestockOrderRequest(BaseModel):
-    budget: float = Field(ge=0)
+    budget: float = Field(ge=0, allow_inf_nan=False)
     items: List[RestockOrderLine] = Field(min_length=1)
 
 class SubmittedOrder(BaseModel):
@@ -224,9 +275,17 @@ def to_restock_item(forecast: dict, shortfall: int, quantity: int) -> dict:
     }
 
 # Tasks created through the API (the frontend keeps its own mock tasks with small ids)
-# Ids start high so they never collide with those mock ids, which the UI checks first.
 tasks: list = []
-NEXT_TASK_ID_START = 1000
+
+def parse_iso_date(value: str) -> str:
+    """Validate a strict YYYY-MM-DD calendar date (what <input type="date"> sends)."""
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+        raise ValueError('must be a date in YYYY-MM-DD format')
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        raise ValueError('must be a valid calendar date')
+    return value
 
 class Task(BaseModel):
     id: int
@@ -236,9 +295,23 @@ class Task(BaseModel):
     status: str = 'pending'
 
 class CreateTaskRequest(BaseModel):
-    title: str = Field(min_length=1)
+    title: str
     priority: str = Field('medium', pattern='^(high|medium|low)$')
     dueDate: str
+
+    @field_validator('title')
+    @classmethod
+    def title_not_blank(cls, v):
+        # Strip first so whitespace-only titles are rejected rather than stored empty
+        v = v.strip()
+        if not v:
+            raise ValueError('title must not be blank')
+        return v
+
+    @field_validator('dueDate')
+    @classmethod
+    def due_date_valid(cls, v):
+        return parse_iso_date(v)
 
 # API endpoints
 @app.get("/")
@@ -266,7 +339,7 @@ def get_orders(
     warehouse: Optional[str] = None,
     category: Optional[str] = None,
     status: Optional[str] = None,
-    month: Optional[str] = None
+    month: Optional[str] = MONTH_QUERY
 ):
     """Get all orders with optional filtering"""
     filtered_orders = apply_filters(orders, warehouse, category, status)
@@ -306,7 +379,7 @@ def get_dashboard_summary(
     warehouse: Optional[str] = None,
     category: Optional[str] = None,
     status: Optional[str] = None,
-    month: Optional[str] = None
+    month: Optional[str] = MONTH_QUERY
 ):
     """Get summary statistics for dashboard with optional filtering"""
     # Filter inventory
@@ -326,7 +399,7 @@ def get_dashboard_summary(
         "low_stock_items": low_stock_items,
         "pending_orders": pending_orders,
         "total_backlog_items": total_backlog_items,
-        "total_orders_value": sum(order["total_value"] for order in filtered_orders)
+        "total_orders_value": round(sum(order["total_value"] for order in filtered_orders), 2)
     }
 
 @app.get("/api/spending/summary")
@@ -350,16 +423,21 @@ def get_recent_transactions():
     return recent_transactions
 
 @app.get("/api/reports/quarterly")
-def get_quarterly_reports():
-    """Get quarterly performance reports"""
-    # Calculate quarterly statistics from orders
+def get_quarterly_reports(
+    warehouse: Optional[str] = None,
+    category: Optional[str] = None,
+    status: Optional[str] = None,
+    month: Optional[str] = MONTH_QUERY
+):
+    """Get quarterly performance reports (honours the same filters as /api/orders)"""
+    # Calculate quarterly statistics from the filtered orders
     quarters = {}
+    filtered_orders = filter_by_month(apply_filters(orders, warehouse, category, status), month)
 
-    for order in orders:
+    for order in filtered_orders:
         order_date = order.get('order_date', '')
-        # Determine quarter from the shared QUARTER_MAP (same source as the month filter)
-        quarter = next((q for q, months in QUARTER_MAP.items()
-                        if any(m in order_date for m in months)), None)
+        # Same derivation as the month filter
+        quarter = quarter_of(order_date)
         if quarter is None:
             continue
 
@@ -390,30 +468,36 @@ def get_quarterly_reports():
     return result
 
 @app.get("/api/reports/monthly-trends")
-def get_monthly_trends():
-    """Get month-over-month trends"""
+def get_monthly_trends(
+    warehouse: Optional[str] = None,
+    category: Optional[str] = None,
+    status: Optional[str] = None,
+    month: Optional[str] = MONTH_QUERY
+):
+    """Get month-over-month trends (honours the same filters as /api/orders)"""
     months = {}
+    filtered_orders = filter_by_month(apply_filters(orders, warehouse, category, status), month)
 
-    for order in orders:
+    for order in filtered_orders:
         order_date = order.get('order_date', '')
         if not order_date:
             continue
 
         # Extract month (format: YYYY-MM-DD)
-        month = order_date[:7]  # Gets YYYY-MM
+        order_month = order_date[:7]  # Gets YYYY-MM
 
-        if month not in months:
-            months[month] = {
-                'month': month,
+        if order_month not in months:
+            months[order_month] = {
+                'month': order_month,
                 'order_count': 0,
                 'revenue': 0,
                 'delivered_count': 0
             }
 
-        months[month]['order_count'] += 1
-        months[month]['revenue'] += order.get('total_value', 0)
+        months[order_month]['order_count'] += 1
+        months[order_month]['revenue'] += order.get('total_value', 0)
         if order.get('status') == 'Delivered':
-            months[month]['delivered_count'] += 1
+            months[order_month]['delivered_count'] += 1
 
     # Convert to list and sort
     result = list(months.values())
@@ -421,7 +505,7 @@ def get_monthly_trends():
     return result
 
 @app.get("/api/restocking/recommendations", response_model=RestockRecommendation)
-def get_restock_recommendations(budget: float = Query(0, ge=0)):
+def get_restock_recommendations(budget: float = Query(0, ge=0, allow_inf_nan=False)):
     """Recommend items to restock within a budget, highest priority first."""
     candidates = restock_candidates()
     total_needed = sum(c['shortfall'] * c['unit_cost'] for c in candidates)
@@ -456,6 +540,12 @@ def get_restock_recommendations(budget: float = Query(0, ge=0)):
 @app.post("/api/restocking/orders", response_model=SubmittedOrder, status_code=201)
 def create_restock_order(request: CreateRestockOrderRequest):
     """Submit a restocking order. Prices and lead times are recomputed server-side."""
+    # Held for the whole validate-then-append sequence so two concurrent requests cannot
+    # both pass the shortfall check against the same remaining quantity.
+    with create_lock:
+        return _create_restock_order_locked(request)
+
+def _create_restock_order_locked(request: CreateRestockOrderRequest):
     forecasts = {f['item_sku']: f for f in demand_forecasts if f.get('unit_cost') is not None}
 
     items = []
@@ -478,9 +568,10 @@ def create_restock_order(request: CreateRestockOrderRequest):
     # The order arrives when its slowest line arrives
     lead_time_days = max(i['lead_time_days'] for i in items)
     now = datetime.now()
+    order_seq = next_id('restock')
     order = {
-        'id': str(len(submitted_orders) + 1),
-        'order_number': f"RST-{now.year}-{len(submitted_orders) + 1:04d}",
+        'id': str(order_seq),
+        'order_number': f"RST-{now.year}-{order_seq:04d}",
         'items': items,
         'total_cost': total_cost,
         'budget': request.budget,
@@ -505,14 +596,15 @@ def get_tasks():
 @app.post("/api/tasks", response_model=Task, status_code=201)
 def create_task(request: CreateTaskRequest):
     """Create a task."""
-    task = {
-        'id': NEXT_TASK_ID_START + len(tasks),
-        'title': request.title.strip(),
-        'priority': request.priority,
-        'dueDate': request.dueDate,
-        'status': 'pending',
-    }
-    tasks.append(task)
+    with create_lock:
+        task = {
+            'id': next_id('task'),
+            'title': request.title,
+            'priority': request.priority,
+            'dueDate': request.dueDate,
+            'status': 'pending',
+        }
+        tasks.append(task)
     return task
 
 def find_task(task_id: int) -> dict:
@@ -537,15 +629,18 @@ def delete_task(task_id: int):
 @app.post("/api/purchase-orders", response_model=PurchaseOrder, status_code=201)
 def create_purchase_order(request: CreatePurchaseOrderRequest):
     """Create a purchase order for a backlog item (one per item)."""
+    # Lock covers the duplicate check and the append so concurrent requests can't both pass it
+    with create_lock:
+        return _create_purchase_order_locked(request)
+
+def _create_purchase_order_locked(request: CreatePurchaseOrderRequest):
     if not any(b["id"] == request.backlog_item_id for b in backlog_items):
         raise HTTPException(status_code=404, detail="Backlog item not found")
     if any(po["backlog_item_id"] == request.backlog_item_id for po in purchase_orders):
         raise HTTPException(status_code=409, detail="A purchase order already exists for this backlog item")
-    if request.quantity <= 0 or request.unit_cost < 0:
-        raise HTTPException(status_code=422, detail="Quantity must be positive and unit cost non-negative")
 
     po = {
-        "id": str(len(purchase_orders) + 1),
+        "id": str(next_id('purchase_order')),
         **request.model_dump(),
         "status": "Pending",
         "created_date": datetime.now().isoformat(timespec='seconds'),

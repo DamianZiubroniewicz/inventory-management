@@ -8,6 +8,7 @@
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
     <div v-else-if="error" class="error">{{ error }}</div>
     <div v-else>
+      <div v-if="submittedError" class="error submitted-notice">{{ submittedError }}</div>
       <div class="stats-grid">
         <div class="stat-card success">
           <div class="stat-label">{{ t('status.delivered') }}</div>
@@ -51,12 +52,13 @@
                 <td class="col-items">
                   <details class="items-details">
                     <summary class="items-summary">
-                      {{ t('orders.itemsCount', { count: order.items.length }) }}
+                      {{ itemsLabel(order.items.length) }}
                     </summary>
                     <div class="items-dropdown">
-                      <div v-for="(item, idx) in order.items" :key="idx" class="item-entry">
+                      <!-- SKUs can repeat within one order, so the index disambiguates the key -->
+                      <div v-for="(item, idx) in order.items" :key="`${item.sku}-${idx}`" class="item-entry">
                         <span class="item-name">{{ translateProductName(item.name) }}</span>
-                        <span class="item-meta">{{ t('orders.quantity') }}: {{ item.quantity }} @ {{ currencySymbol }}{{ item.unit_price }}</span>
+                        <span class="item-meta">{{ t('orders.quantity') }}: {{ item.quantity }} @ {{ formatCurrencyWithDecimals(item.unit_price, currency, 2) }}</span>
                       </div>
                     </div>
                   </details>
@@ -68,7 +70,7 @@
                 </td>
                 <td class="col-date">{{ formatDate(order.order_date) }}</td>
                 <td class="col-date">{{ formatDate(order.expected_delivery) }}</td>
-                <td class="col-value"><strong>{{ currencySymbol }}{{ order.total_value.toLocaleString() }}</strong></td>
+                <td class="col-value"><strong>{{ formatCurrency(order.total_value) }}</strong></td>
               </tr>
             </tbody>
           </table>
@@ -100,10 +102,10 @@
                 <td class="col-items">
                   <details class="items-details">
                     <summary class="items-summary">
-                      {{ t('orders.itemsCount', { count: order.items.length }) }}
+                      {{ itemsLabel(order.items.length) }}
                     </summary>
                     <div class="items-dropdown">
-                      <div v-for="item in order.items" :key="item.sku" class="item-entry">
+                      <div v-for="(item, idx) in order.items" :key="`${item.sku}-${idx}`" class="item-entry">
                         <span class="item-name">{{ translateProductName(item.name) }}</span>
                         <span class="item-meta">{{ t('orders.quantity') }}: {{ item.quantity }}</span>
                       </div>
@@ -111,7 +113,7 @@
                   </details>
                 </td>
                 <td class="col-value"><strong>{{ formatCurrency(order.total_cost) }}</strong></td>
-                <td class="col-date">{{ t('orders.daysLeadTime', { count: order.lead_time_days }) }}</td>
+                <td class="col-date">{{ leadDaysLabel(order.lead_time_days) }}</td>
                 <td class="col-date">{{ formatDate(order.expected_delivery) }}</td>
                 <td class="col-status"><span class="badge info">{{ t('status.submitted') }}</span></td>
               </tr>
@@ -124,24 +126,27 @@
 </template>
 
 <script>
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
-import { formatCurrency as formatCurrencyUtil } from '../utils/currency'
+import { formatCurrency as formatCurrencyUtil, formatCurrencyWithDecimals } from '../utils/currency'
 
 export default {
   name: 'Orders',
   setup() {
     const { t, currentCurrency, translateProductName, translateCustomerName } = useI18n()
 
-    const currencySymbol = computed(() => {
-      return currentCurrency.value === 'JPY' ? '¥' : '$'
-    })
+    const currency = currentCurrency
     const loading = ref(true)
     const error = ref(null)
     const orders = ref([])
     const submittedOrders = ref([])
+    const submittedError = ref(null)
+
+    // English needs singular/plural; Japanese keys are identical for both forms
+    const itemsLabel = (count) => t(count === 1 ? 'views.orders.itemsOne' : 'views.orders.itemsOther', { count })
+    const leadDaysLabel = (count) => t(count === 1 ? 'views.orders.leadDayOne' : 'views.orders.leadDayOther', { count })
 
     // Use shared filters
     const {
@@ -152,11 +157,17 @@ export default {
       getCurrentFilters
     } = useFilters()
 
+    // Monotonic id so a slow earlier response cannot overwrite a newer one
+    let requestId = 0
+
     const loadOrders = async () => {
+      const id = ++requestId
+      loading.value = true
+      error.value = null
       try {
-        loading.value = true
         const filters = getCurrentFilters()
         const fetchedOrders = await api.getOrders(filters)
+        if (id !== requestId) return
 
         // Sort orders by order_date (earliest first)
         orders.value = fetchedOrders.sort((a, b) => {
@@ -165,9 +176,10 @@ export default {
           return dateA - dateB
         })
       } catch (err) {
-        error.value = 'Failed to load orders: ' + err.message
+        if (id !== requestId) return
+        error.value = `${t('views.orders.errorPrefix')}: ${err.message}`
       } finally {
-        loading.value = false
+        if (id === requestId) loading.value = false
       }
     }
 
@@ -201,13 +213,15 @@ export default {
     }
 
     // Submitted restocking orders are independent of page filters; a failure
-    // here must not break the main orders list, so it is swallowed.
+    // here must not break the main orders list; it surfaces a small inline notice.
     const loadSubmittedOrders = async () => {
+      submittedError.value = null
       try {
         submittedOrders.value = await api.getSubmittedOrders()
       } catch (err) {
         console.error('Failed to load submitted orders:', err)
         submittedOrders.value = []
+        submittedError.value = t('views.orders.submittedError')
       }
     }
 
@@ -225,10 +239,14 @@ export default {
       orders,
       submittedOrders,
       formatCurrency,
+      formatCurrencyWithDecimals,
+      currency,
+      submittedError,
+      itemsLabel,
+      leadDaysLabel,
       getOrdersByStatus,
       getOrderStatusClass,
       formatDate,
-      currencySymbol,
       translateProductName,
       translateCustomerName
     }
@@ -237,10 +255,14 @@ export default {
 </script>
 
 <style scoped>
+.submitted-notice {
+  margin-bottom: 1rem;
+}
+
 .submitted-empty {
   padding: 2rem;
   text-align: center;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 /* Fixed table layout to prevent column shifting */
@@ -281,7 +303,7 @@ export default {
 
 .items-summary {
   cursor: pointer;
-  color: #3b82f6;
+  color: var(--accent);
   font-weight: 500;
   list-style: none;
   user-select: none;
@@ -305,7 +327,7 @@ export default {
 }
 
 .items-summary:hover {
-  color: #2563eb;
+  color: var(--accent);
   text-decoration: underline;
 }
 
@@ -315,10 +337,10 @@ export default {
   top: 100%;
   left: 0;
   margin-top: 0.5rem;
-  background: white;
-  border: 1px solid #e2e8f0;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--shadow);
   padding: 0.75rem;
   z-index: 10;
   min-width: 300px;
@@ -330,7 +352,7 @@ export default {
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.5rem;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--border);
 }
 
 .item-entry:last-child {
@@ -340,11 +362,11 @@ export default {
 .item-name {
   font-size: 0.875rem;
   font-weight: 500;
-  color: #0f172a;
+  color: var(--text);
 }
 
 .item-meta {
   font-size: 0.813rem;
-  color: #64748b;
+  color: var(--text-muted);
 }
 </style>

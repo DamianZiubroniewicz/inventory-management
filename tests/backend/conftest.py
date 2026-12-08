@@ -20,6 +20,7 @@ def reset_mutable_state():
     """Clear in-memory state created by POST endpoints so tests stay independent."""
     for store in (main_module.submitted_orders, main_module.tasks, main_module.purchase_orders):
         store.clear()
+    main_module.reset_id_counters()
     yield
 
 

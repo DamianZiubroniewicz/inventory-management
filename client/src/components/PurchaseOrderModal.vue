@@ -1,14 +1,21 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="isOpen && backlogItem" class="modal-overlay" @click="close">
-        <div class="modal-container" @click.stop>
+      <div v-if="visible" class="modal-overlay" @mousedown="overlayHandlers.onMousedown" @click="overlayHandlers.onClick">
+        <div
+          ref="dialogRef"
+          class="modal-container"
+          role="dialog"
+          aria-modal="true"
+          :aria-labelledby="titleId"
+          tabindex="-1"
+        >
           <div class="modal-header">
-            <h3 class="modal-title">
+            <h3 :id="titleId" class="modal-title">
               {{ mode === 'view' ? t('purchaseOrder.viewTitle') : t('purchaseOrder.createTitle') }}
             </h3>
-            <button class="close-button" @click="close" :aria-label="t('common.close')">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <button class="close-button" type="button" @click="close" :aria-label="t('common.close')">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
               </svg>
             </button>
@@ -18,10 +25,10 @@
             <div class="item-summary">
               <div>
                 <div class="item-name">{{ translateProductName(backlogItem.item_name) }}</div>
-                <div class="item-sku">SKU: {{ backlogItem.item_sku }}</div>
+                <div class="item-sku">{{ t('modals.sku') }}: {{ backlogItem.item_sku }}</div>
               </div>
               <span class="priority-badge" :class="backlogItem.priority">
-                {{ t('priority.' + backlogItem.priority) }}
+                {{ priorityLabel }}
               </span>
             </div>
 
@@ -36,7 +43,7 @@
                 </div>
                 <div class="info-item">
                   <div class="info-label">{{ t('purchaseOrder.status') }}</div>
-                  <div class="info-value">{{ order.status }}</div>
+                  <div class="info-value">{{ statusLabel(order.status) }}</div>
                 </div>
                 <div class="info-item">
                   <div class="info-label">{{ t('purchaseOrder.quantity') }}</div>
@@ -59,7 +66,7 @@
                   <div class="info-value">{{ formatDate(order.created_date) }}</div>
                 </div>
                 <div v-if="order.notes" class="info-item full">
-                  <div class="info-label">{{ t('purchaseOrder.notes') }}</div>
+                  <div class="info-label">{{ t('modals.po.notes') }}</div>
                   <div class="info-value">{{ order.notes }}</div>
                 </div>
               </div>
@@ -69,7 +76,7 @@
             <form v-else id="po-form" class="po-form" @submit.prevent="submit" novalidate>
               <div class="form-group">
                 <label for="po-supplier">{{ t('purchaseOrder.supplier') }}</label>
-                <input id="po-supplier" v-model.trim="form.supplier_name" type="text" />
+                <input id="po-supplier" v-model.trim="form.supplier_name" type="text" data-autofocus />
                 <div v-if="errors.supplier_name" class="field-error">{{ errors.supplier_name }}</div>
               </div>
               <div class="form-row">
@@ -80,7 +87,10 @@
                 </div>
                 <div class="form-group">
                   <label for="po-cost">{{ t('purchaseOrder.unitCost') }}</label>
-                  <input id="po-cost" v-model.number="form.unit_cost" type="number" min="0" step="0.01" />
+                  <input id="po-cost" v-model.number="form.unit_cost" type="number" min="0.01" step="0.01" />
+                  <div v-if="isJpy" class="field-hint">
+                    {{ t('modals.po.usdHint', { converted: unitCostDisplay }) }}
+                  </div>
                   <div v-if="errors.unit_cost" class="field-error">{{ errors.unit_cost }}</div>
                 </div>
               </div>
@@ -90,14 +100,15 @@
                 <div v-if="errors.expected_delivery_date" class="field-error">{{ errors.expected_delivery_date }}</div>
               </div>
               <div class="form-group">
-                <label for="po-notes">{{ t('purchaseOrder.notes') }}</label>
+                <label for="po-notes">{{ t('modals.po.notesOptional') }}</label>
                 <textarea id="po-notes" v-model="form.notes" rows="3"></textarea>
               </div>
               <div class="total-row">
                 <span>{{ t('purchaseOrder.total') }}</span>
-                <strong>{{ money(total) }}</strong>
+                <strong>{{ total === null ? t('modals.na') : money(total) }}</strong>
               </div>
-              <div v-if="submitError" class="error-msg">{{ submitError }}</div>
+              <div v-if="submitError" class="error-msg" role="alert">{{ submitError }}</div>
+              <div v-if="notice" class="success-msg" role="status">{{ notice }}</div>
             </form>
           </div>
 
@@ -108,7 +119,7 @@
               type="submit"
               form="po-form"
               class="btn-primary"
-              :disabled="submitting"
+              :disabled="submitting || !!notice"
             >
               {{ submitting ? t('purchaseOrder.sending') : t('purchaseOrder.submit') }}
             </button>
@@ -120,9 +131,28 @@
 </template>
 
 <script>
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
 import { api } from '../api'
 import { useI18n } from '../composables/useI18n'
+import { useModal, formatModalDate } from '../composables/useModal'
+import { formatCurrencyWithDecimals } from '../utils/currency'
+
+// Turn a FastAPI error body into a readable string.
+// `detail` is a string for HTTPException, or a list of {loc, msg} for 422 validation errors.
+const extractDetail = (err) => {
+  const detail = err?.response?.data?.detail
+  if (typeof detail === 'string' && detail) return detail
+  if (Array.isArray(detail) && detail.length) {
+    return detail
+      .map(d => {
+        const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : ''
+        return field && field !== 'body' ? `${field}: ${d.msg}` : d.msg
+      })
+      .filter(Boolean)
+      .join('; ')
+  }
+  return ''
+}
 
 export default {
   name: 'PurchaseOrderModal',
@@ -131,9 +161,11 @@ export default {
     backlogItem: { type: Object, default: null },
     mode: { type: String, default: 'create' } // 'create' | 'view'
   },
-  emits: ['close', 'po-created'],
+  // 'conflict' is bound by the parent; declared so the Teleport fragment root
+  // does not receive it as a fallthrough attribute
+  emits: ['close', 'po-created', 'conflict'],
   setup(props, { emit }) {
-    const { t, translateProductName } = useI18n()
+    const { t, currentLocale, currentCurrency, translateProductName } = useI18n()
 
     const form = reactive({
       supplier_name: '',
@@ -145,11 +177,59 @@ export default {
     const errors = reactive({})
     const submitting = ref(false)
     const submitError = ref('')
+    const notice = ref('')
     const order = ref(null)
     const loading = ref(false)
     const loadError = ref('')
 
-    const total = computed(() => (Number(form.quantity) || 0) * (Number(form.unit_cost) || 0))
+    // PO to hand to the parent once the confirmation message has been shown
+    let pendingPo = null
+    let noticeTimer = null
+
+    const visible = computed(() => props.isOpen && !!props.backlogItem)
+    const isJpy = computed(() => currentCurrency.value === 'JPY')
+
+    // Amounts typed by the user and sent to the API are USD base values;
+    // money() renders them in the active display currency.
+    const money = (amount) => formatCurrencyWithDecimals(Number(amount) || 0, currentCurrency.value, 2)
+
+    const quantityValid = computed(() => Number.isInteger(form.quantity) && form.quantity >= 1)
+    // v-model.number yields '' for an empty field, so require a real finite number > 0
+    const costValid = computed(() => typeof form.unit_cost === 'number' && isFinite(form.unit_cost) && form.unit_cost > 0)
+
+    // null when either input is invalid so a bogus value (e.g. negative) is never displayed
+    const total = computed(() => (quantityValid.value && costValid.value ? form.quantity * form.unit_cost : null))
+
+    const unitCostDisplay = computed(() => money(costValid.value ? form.unit_cost : 0))
+
+    const priorityLabel = computed(() => {
+      const p = String(props.backlogItem?.priority || '').toLowerCase()
+      const key = `priority.${p}`
+      const label = t(key)
+      return label === key ? (props.backlogItem?.priority || '') : label
+    })
+
+    const statusLabel = (status) => {
+      if (!status) return t('modals.na')
+      const key = `modals.po.status.${String(status).toLowerCase()}`
+      const label = t(key)
+      return label === key ? status : label
+    }
+
+    const clearNoticeTimer = () => {
+      if (noticeTimer) clearTimeout(noticeTimer)
+      noticeTimer = null
+    }
+
+    // Hand a created/existing PO to the parent exactly once, then close
+    const flushPending = () => {
+      clearNoticeTimer()
+      if (pendingPo) {
+        const po = pendingPo
+        pendingPo = null
+        emit('po-created', po)
+      }
+    }
 
     const resetForm = () => {
       const item = props.backlogItem
@@ -161,6 +241,9 @@ export default {
       form.notes = ''
       Object.keys(errors).forEach(k => delete errors[k])
       submitError.value = ''
+      notice.value = ''
+      pendingPo = null
+      clearNoticeTimer()
       submitting.value = false
     }
 
@@ -171,8 +254,7 @@ export default {
       try {
         order.value = await api.getPurchaseOrderByBacklogItem(props.backlogItem.id)
       } catch (err) {
-        const detail = err.response?.data?.detail
-        loadError.value = typeof detail === 'string' ? detail : t('purchaseOrder.loadError')
+        loadError.value = extractDetail(err) || t('purchaseOrder.loadError')
       } finally {
         loading.value = false
       }
@@ -193,19 +275,25 @@ export default {
     const validate = () => {
       Object.keys(errors).forEach(k => delete errors[k])
       if (!form.supplier_name) errors.supplier_name = t('purchaseOrder.required')
-      if (!Number.isInteger(form.quantity) || form.quantity < 1) {
-        errors.quantity = t('purchaseOrder.invalidQuantity')
-      }
-      // v-model.number yields '' for an empty field
-      if (typeof form.unit_cost !== 'number' || !(form.unit_cost >= 0)) {
-        errors.unit_cost = t('purchaseOrder.invalidCost')
-      }
+      if (!quantityValid.value) errors.quantity = t('modals.po.invalidQuantity')
+      if (!costValid.value) errors.unit_cost = t('modals.po.invalidCost')
       if (!form.expected_delivery_date) errors.expected_delivery_date = t('purchaseOrder.required')
       return Object.keys(errors).length === 0
     }
 
+    // Show a message, then notify the parent after a short delay (the parent closes the modal)
+    const finishWithNotice = (message, po, delay) => {
+      notice.value = message
+      pendingPo = po
+      clearNoticeTimer()
+      noticeTimer = setTimeout(() => {
+        flushPending()
+        emit('close')
+      }, delay)
+    }
+
     const submit = async () => {
-      if (submitting.value || !validate()) return
+      if (submitting.value || notice.value || !validate()) return
       submitting.value = true
       submitError.value = ''
       try {
@@ -213,34 +301,46 @@ export default {
           backlog_item_id: props.backlogItem.id,
           supplier_name: form.supplier_name,
           quantity: form.quantity,
-          unit_cost: form.unit_cost,
+          unit_cost: form.unit_cost, // USD base value
           expected_delivery_date: form.expected_delivery_date,
           notes: form.notes || null
         })
-        emit('po-created', po)
-        emit('close')
+        finishWithNotice(t('modals.po.created'), po, 1000)
       } catch (err) {
-        const detail = err.response?.data?.detail
-        // FastAPI 422 returns detail as an array; only show plain string messages
-        submitError.value = typeof detail === 'string' ? detail : t('purchaseOrder.createError')
+        const status = err.response?.status
+        const detail = extractDetail(err)
+        if (status === 409) {
+          // A PO already exists: fetch it so the parent can flip its row to "View PO"
+          try {
+            const existing = await api.getPurchaseOrderByBacklogItem(props.backlogItem.id)
+            finishWithNotice(detail || t('modals.po.alreadyExists'), existing, 1500)
+          } catch (_) {
+            submitError.value = detail || t('purchaseOrder.createError')
+          }
+        } else {
+          submitError.value = detail || t('purchaseOrder.createError')
+        }
       } finally {
         submitting.value = false
       }
     }
 
-    const close = () => emit('close')
-
-    const money = (amount) =>
-      `$${(Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-
-    const formatDate = (value) => {
-      if (!value) return 'N/A'
-      return new Date(value).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+    const close = () => {
+      // If closed during the confirmation delay, still tell the parent about the PO
+      flushPending()
+      emit('close')
     }
 
+    const { dialogRef, titleId, overlayHandlers } = useModal(() => visible.value, close)
+
+    onBeforeUnmount(clearNoticeTimer)
+
+    const formatDate = (value) => formatModalDate(value, currentLocale.value, t('modals.na'))
+
     return {
-      t, translateProductName, form, errors, submitting, submitError,
-      order, loading, loadError, total, submit, close, money, formatDate
+      t, translateProductName, form, errors, submitting, submitError, notice,
+      order, loading, loadError, total, submit, close, money, formatDate,
+      visible, isJpy, unitCostDisplay, priorityLabel, statusLabel, dialogRef, titleId, overlayHandlers
     }
   }
 }
@@ -250,7 +350,7 @@ export default {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -259,9 +359,9 @@ export default {
 }
 
 .modal-container {
-  background: white;
+  background: var(--surface);
   border-radius: 12px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow);
   max-width: 600px;
   width: 100%;
   max-height: 90vh;
@@ -275,20 +375,20 @@ export default {
   align-items: center;
   justify-content: space-between;
   padding: 1.5rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .modal-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text);
   letter-spacing: -0.025em;
 }
 
 .close-button {
   background: none;
   border: none;
-  color: #64748b;
+  color: var(--text-muted);
   cursor: pointer;
   padding: 0.5rem;
   display: flex;
@@ -297,8 +397,8 @@ export default {
 }
 
 .close-button:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .modal-body {
@@ -314,18 +414,18 @@ export default {
   gap: 1rem;
   padding-bottom: 1rem;
   margin-bottom: 1.25rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .item-name {
   font-size: 1.125rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text);
 }
 
 .item-sku {
   font-size: 0.875rem;
-  color: #64748b;
+  color: var(--text-muted);
   font-family: 'Monaco', 'Courier New', monospace;
 }
 
@@ -339,9 +439,9 @@ export default {
   flex-shrink: 0;
 }
 
-.priority-badge.high { background: #fecaca; color: #991b1b; }
-.priority-badge.medium { background: #fed7aa; color: #92400e; }
-.priority-badge.low { background: #dbeafe; color: #1e40af; }
+.priority-badge.high { background: var(--danger-soft); color: var(--danger); }
+.priority-badge.medium { background: var(--warning-soft); color: var(--warning); }
+.priority-badge.low { background: var(--info-soft); color: var(--info); }
 
 .po-form {
   display: flex;
@@ -364,42 +464,58 @@ export default {
 .form-group label {
   font-size: 0.813rem;
   font-weight: 600;
-  color: #64748b;
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 
 .form-group input,
 .form-group textarea {
+  background: var(--surface-2);
+  color-scheme: dark;
   padding: 0.625rem 0.75rem;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 0.938rem;
   font-family: inherit;
-  color: #0f172a;
+  color: var(--text);
 }
 
 .form-group input:focus,
 .form-group textarea:focus {
   outline: none;
-  border-color: #64748b;
+  border-color: var(--accent);
 }
 
 .field-error,
 .error-msg {
   font-size: 0.813rem;
-  color: #dc2626;
+  color: var(--danger);
 }
 
 .error-msg {
   padding: 0.75rem;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
   border-radius: 8px;
 }
 
+.success-msg {
+  font-size: 0.875rem;
+  color: var(--success);
+  padding: 0.75rem;
+  background: var(--success-soft);
+  border: 1px solid var(--success);
+  border-radius: 8px;
+}
+
+.field-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
 .state-msg {
-  color: #64748b;
+  color: var(--text-muted);
   text-align: center;
   padding: 1.5rem 0;
 }
@@ -408,12 +524,12 @@ export default {
   display: flex;
   justify-content: space-between;
   padding-top: 0.75rem;
-  border-top: 1px solid #e2e8f0;
-  color: #64748b;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
 }
 
 .total-row strong {
-  color: #0f172a;
+  color: var(--text);
   font-size: 1.125rem;
 }
 
@@ -438,19 +554,19 @@ export default {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .info-value {
   font-size: 0.938rem;
-  color: #0f172a;
+  color: var(--text);
   font-weight: 500;
   word-break: break-word;
 }
 
 .modal-footer {
   padding: 1.25rem 1.5rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border);
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
@@ -468,28 +584,32 @@ export default {
 }
 
 .btn-secondary {
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  color: #334155;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
 }
 
 .btn-secondary:hover {
-  background: #e2e8f0;
+  background: var(--border);
 }
 
 .btn-primary {
-  background: #0f172a;
-  border: 1px solid #0f172a;
-  color: white;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--on-accent);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #1e293b;
+  background: var(--accent-hover);
 }
 
 .btn-primary:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.modal-container:focus {
+  outline: none;
 }
 
 .modal-enter-active,
