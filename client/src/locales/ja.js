@@ -12,6 +12,23 @@ export default {
     subtitle: '在庫管理システム'
   },
 
+  // App shell (header, menus, dialogs)
+  shell: {
+    openMenu: 'ナビゲーションメニューを開く',
+    closeMenu: 'ナビゲーションメニューを閉じる',
+    mainNavigation: 'メインナビゲーション',
+    resetFilters: 'すべてのフィルターをリセット',
+    filters: 'フィルター',
+    languageMenu: '言語を変更',
+    profileMenu: 'アカウントメニュー',
+    closeDialog: 'ダイアログを閉じる',
+    deleteTask: 'タスクを削除',
+    noDueDate: '期限なし',
+    openTasks: '未完了 {count}件',
+    logoutNotice: 'このデモではログアウトは利用できません。実際のアプリではここでセッションを終了します。',
+    dismiss: '閉じる'
+  },
+
   // Dashboard
   dashboard: {
     title: '概要',
@@ -198,7 +215,14 @@ export default {
       description: '説明',
       vendor: 'ベンダー',
       date: '日付',
-      amount: '金額'
+      amount: '金額',
+      empty: '選択した期間の取引はありません。'
+    },
+    loadError: '財務データの読み込みに失敗しました: {message}',
+    notes: {
+      costsNoDimension: 'コストは全倉庫・全カテゴリの合計です。収益のみこれらのフィルターに連動します。',
+      categoryNoPeriod: 'カテゴリ別支出は年間合計で、期間フィルターには連動しません。',
+      noData: '選択した期間のデータはありません。'
     }
   },
 
@@ -368,6 +392,139 @@ export default {
     invalidQuantity: '数量は1以上の整数で入力してください',
     invalidCost: '単価は0以上で入力してください',
     required: 'この項目は必須です'
+  },
+
+  reports: {
+    title: 'パフォーマンスレポート',
+    description: '四半期の業績指標と月次トレンドを表示します',
+    loading: 'レポートを読み込み中...',
+    errorPrefix: 'レポートの読み込みに失敗しました',
+    noData: '選択したフィルターに一致するレポートデータがありません',
+    quarterly: {
+      title: '四半期パフォーマンス',
+      quarter: '四半期',
+      totalOrders: '総注文数',
+      totalRevenue: '総売上',
+      avgOrderValue: '平均注文額',
+      fulfillmentRate: '充足率'
+    },
+    trend: {
+      title: '月次売上トレンド'
+    },
+    mom: {
+      title: '前月比分析',
+      month: '月',
+      orders: '注文数',
+      revenue: '売上',
+      change: '増減',
+      growthRate: '成長率'
+    },
+    stats: {
+      totalRevenue: '総売上（年初来）',
+      avgMonthlyRevenue: '月平均売上',
+      totalOrders: '総注文数（年初来）',
+      bestQuarter: '最高業績の四半期'
+    },
+    na: 'N/A'
+  },
+
+  // Strings owned by the dashboard/orders/inventory/demand views
+  views: {
+    dashboard: {
+      actions: '操作',
+      errorPrefix: 'ダッシュボードデータの読み込みに失敗しました',
+      dayOne: '{count}日',
+      dayOther: '{count}日'
+    },
+    orders: {
+      errorPrefix: '注文の読み込みに失敗しました',
+      submittedError: '送信済み注文を読み込めませんでした。',
+      itemsOne: '{count}件',
+      itemsOther: '{count}件',
+      leadDayOne: '{count}日',
+      leadDayOther: '{count}日'
+    },
+    inventory: {
+      errorPrefix: '在庫の読み込みに失敗しました'
+    },
+    demand: {
+      errorPrefix: '需要予測の読み込みに失敗しました',
+      itemsOne: '{count}件',
+      itemsOther: '{count}件'
+    }
+  },
+
+  // Detail modals (Backlog, Product, Inventory, Cost, Purchase Order)
+  modals: {
+    units: '{count}個',
+    days: '{count}日',
+    na: 'なし',
+    unknown: '不明',
+    sku: 'SKU',
+    outOfStock: '在庫切れ',
+    backlog: {
+      title: '在庫不足の詳細',
+      priorityBadge: '優先度: {priority}',
+      shortageAmount: '不足数',
+      daysDelayed: '遅延日数',
+      orderId: '注文ID',
+      itemSku: '品目SKU',
+      quantityNeeded: '必要数量',
+      quantityAvailable: '利用可能数量',
+      expectedDate: '予定日',
+      status: 'ステータス'
+    },
+    product: {
+      title: '製品詳細',
+      category: 'カテゴリ',
+      warehouse: '倉庫',
+      unitsOrdered: '注文数量',
+      totalRevenue: '総売上',
+      currentStock: '現在の在庫',
+      reorderPoint: '再注文点',
+      firstOrderDate: '初回注文日',
+      stockStatus: '在庫状況'
+    },
+    inventory: {
+      title: '在庫品目の詳細',
+      quantityOnHand: '手持在庫数',
+      stockLevel: '在庫レベル',
+      vsReorder: '再注文点との比較',
+      category: 'カテゴリ',
+      location: '場所',
+      warehouse: '倉庫',
+      reorderPoint: '再注文点',
+      unitsAbove: '再注文点を上回る数量',
+      unitsBelow: '再注文点を下回る数量',
+      unitCost: '単価',
+      totalValue: '総価値',
+      status: 'ステータス'
+    },
+    cost: {
+      title: '{month}のコスト内訳',
+      totalCosts: '総コスト',
+      procurement: '調達',
+      operational: '運用',
+      labor: '人件費',
+      overhead: '間接費',
+      ofTotal: '全体の{percent}%'
+    },
+    po: {
+      notes: 'メモ',
+      notesOptional: 'メモ(任意)',
+      invalidQuantity: '数量は1以上の整数で入力してください',
+      invalidCost: '単価は0より大きい値を入力してください',
+      usdHint: '金額はUSDで入力(約{converted})',
+      created: '発注書を作成しました',
+      alreadyExists: 'この品目の発注書は既に存在します。表示を更新します。',
+      status: {
+        pending: '保留中',
+        approved: '承認済み',
+        shipped: '出荷済み',
+        received: '受領済み',
+        cancelled: 'キャンセル'
+      }
+    }
   },
 
   common: {

@@ -113,10 +113,12 @@ export default {
     const totalCost = ref(0)
     const remainingBudget = ref(0)
 
-    // Keep the slider usable (max > 0) before data arrives or when nothing is needed
-    const sliderMax = computed(() => Math.max(maxBudget.value, 1))
-    // About 100 steps across the range, rounded to a whole dollar
-    const sliderStep = computed(() => Math.max(1, Math.round(sliderMax.value / 100)))
+    // Whole-dollar max (rounded up) so the final position reaches the full needed amount;
+    // min 1 keeps the slider usable before data arrives or when nothing is needed.
+    const sliderMax = computed(() => Math.max(Math.ceil(maxBudget.value), 1))
+    // Step of 1 USD keeps the slider value identical to the Budget card and the max label
+    // (no step rounding mismatch). The API always receives USD; labels convert for display.
+    const sliderStep = 1
 
     const formatCurrency = (value) => formatCurrencyUtil(value, currentCurrency.value)
     const trendLabel = (trend) => {
@@ -137,6 +139,13 @@ export default {
         remainingBudget.value = data.remaining_budget
         maxBudget.value = data.total_needed_cost
         error.value = null
+        // The max can shrink (e.g. after placing an order). Clamp the budget to it and
+        // re-fetch so slider, Budget card and table all describe the same plan.
+        const newMax = Math.max(Math.ceil(data.total_needed_cost), 0)
+        if (budget.value > newMax) {
+          budget.value = newMax
+          await fetchRecommendations()
+        }
       } catch (err) {
         if (id !== requestId) return
         error.value = t('restocking.loadError', { message: err.message })
@@ -219,15 +228,16 @@ export default {
   display: block;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text);
   margin-bottom: 0.75rem;
 }
 
 .budget-slider {
+  accent-color: var(--accent);
   width: 100%;
   height: 6px;
   border-radius: 3px;
-  background: #e2e8f0;
+  background: var(--border);
   appearance: none;
   -webkit-appearance: none;
   outline: none;
@@ -239,22 +249,22 @@ export default {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #0f172a;
-  border: 2px solid white;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.4);
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .budget-slider::-moz-range-thumb {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #0f172a;
-  border: 2px solid white;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.4);
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .budget-slider:focus-visible {
-  outline: 2px solid #64748b;
+  outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
 
@@ -263,12 +273,12 @@ export default {
   justify-content: space-between;
   margin-top: 0.5rem;
   font-size: 0.813rem;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .place-order-btn {
-  background: #0f172a;
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   border-radius: 6px;
   padding: 0.5rem 1.25rem;
@@ -279,12 +289,12 @@ export default {
 }
 
 .place-order-btn:hover:not(:disabled) {
-  background: #1e293b;
+  background: var(--accent-hover);
 }
 
 .place-order-btn:disabled {
-  background: #e2e8f0;
-  color: #64748b;
+  background: var(--border);
+  color: var(--text-muted);
   cursor: not-allowed;
 }
 
@@ -295,16 +305,16 @@ export default {
   gap: 1rem;
   padding: 0.875rem 1.25rem;
   margin-bottom: 1.5rem;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-left: 4px solid #0f172a;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
   border-radius: 8px;
-  color: #0f172a;
+  color: var(--text);
   font-size: 0.875rem;
 }
 
 .confirmation-link {
-  color: #0f172a;
+  color: var(--text);
   font-weight: 600;
   text-decoration: underline;
 }
@@ -312,6 +322,6 @@ export default {
 .empty-state {
   padding: 2rem;
   text-align: center;
-  color: #64748b;
+  color: var(--text-muted);
 }
 </style>

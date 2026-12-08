@@ -12,6 +12,23 @@ export default {
     subtitle: 'Inventory Management System'
   },
 
+  // App shell (header, menus, dialogs)
+  shell: {
+    openMenu: 'Open navigation menu',
+    closeMenu: 'Close navigation menu',
+    mainNavigation: 'Main navigation',
+    resetFilters: 'Reset all filters',
+    filters: 'Filters',
+    languageMenu: 'Change language',
+    profileMenu: 'Account menu',
+    closeDialog: 'Close dialog',
+    deleteTask: 'Delete task',
+    noDueDate: 'No due date',
+    openTasks: '{count} open',
+    logoutNotice: 'Logout is not available in this demo. A real app would end the session here.',
+    dismiss: 'Dismiss'
+  },
+
   // Dashboard
   dashboard: {
     title: 'Overview',
@@ -198,7 +215,14 @@ export default {
       description: 'Description',
       vendor: 'Vendor',
       date: 'Date',
-      amount: 'Amount'
+      amount: 'Amount',
+      empty: 'No transactions for the selected period.'
+    },
+    loadError: 'Failed to load financial data: {message}',
+    notes: {
+      costsNoDimension: 'Cost figures cover all warehouses and categories; only revenue follows these filters.',
+      categoryNoPeriod: 'Category spending covers the full year and does not follow the time period filter.',
+      noData: 'No data for the selected period.'
     }
   },
 
@@ -247,9 +271,9 @@ export default {
 
   // Trends
   trends: {
-    increasing: 'increasing',
-    stable: 'stable',
-    decreasing: 'decreasing'
+    increasing: 'Increasing',
+    stable: 'Stable',
+    decreasing: 'Decreasing'
   },
 
   // Priority
@@ -368,6 +392,139 @@ export default {
     invalidQuantity: 'Quantity must be a whole number of at least 1',
     invalidCost: 'Unit cost must be 0 or more',
     required: 'This field is required'
+  },
+
+  reports: {
+    title: 'Performance Reports',
+    description: 'View quarterly performance metrics and monthly trends',
+    loading: 'Loading reports...',
+    errorPrefix: 'Failed to load reports',
+    noData: 'No report data matches the selected filters',
+    quarterly: {
+      title: 'Quarterly Performance',
+      quarter: 'Quarter',
+      totalOrders: 'Total Orders',
+      totalRevenue: 'Total Revenue',
+      avgOrderValue: 'Avg Order Value',
+      fulfillmentRate: 'Fulfillment Rate'
+    },
+    trend: {
+      title: 'Monthly Revenue Trend'
+    },
+    mom: {
+      title: 'Month-over-Month Analysis',
+      month: 'Month',
+      orders: 'Orders',
+      revenue: 'Revenue',
+      change: 'Change',
+      growthRate: 'Growth Rate'
+    },
+    stats: {
+      totalRevenue: 'Total Revenue (YTD)',
+      avgMonthlyRevenue: 'Avg Monthly Revenue',
+      totalOrders: 'Total Orders (YTD)',
+      bestQuarter: 'Best Performing Quarter'
+    },
+    na: 'N/A'
+  },
+
+  // Strings owned by the dashboard/orders/inventory/demand views
+  views: {
+    dashboard: {
+      actions: 'Actions',
+      errorPrefix: 'Failed to load dashboard data',
+      dayOne: '{count} day',
+      dayOther: '{count} days'
+    },
+    orders: {
+      errorPrefix: 'Failed to load orders',
+      submittedError: 'Submitted orders could not be loaded.',
+      itemsOne: '{count} item',
+      itemsOther: '{count} items',
+      leadDayOne: '{count} day',
+      leadDayOther: '{count} days'
+    },
+    inventory: {
+      errorPrefix: 'Failed to load inventory'
+    },
+    demand: {
+      errorPrefix: 'Failed to load demand forecasts',
+      itemsOne: '{count} item',
+      itemsOther: '{count} items'
+    }
+  },
+
+  // Detail modals (Backlog, Product, Inventory, Cost, Purchase Order)
+  modals: {
+    units: '{count} units',
+    days: '{count} days',
+    na: 'N/A',
+    unknown: 'Unknown',
+    sku: 'SKU',
+    outOfStock: 'Out of Stock',
+    backlog: {
+      title: 'Inventory Shortage Details',
+      priorityBadge: '{priority} Priority',
+      shortageAmount: 'Shortage Amount',
+      daysDelayed: 'Days Delayed',
+      orderId: 'Order ID',
+      itemSku: 'Item SKU',
+      quantityNeeded: 'Quantity Needed',
+      quantityAvailable: 'Quantity Available',
+      expectedDate: 'Expected Date',
+      status: 'Status'
+    },
+    product: {
+      title: 'Product Details',
+      category: 'Category',
+      warehouse: 'Warehouse',
+      unitsOrdered: 'Units Ordered',
+      totalRevenue: 'Total Revenue',
+      currentStock: 'Current Stock',
+      reorderPoint: 'Reorder Point',
+      firstOrderDate: 'First Order Date',
+      stockStatus: 'Stock Status'
+    },
+    inventory: {
+      title: 'Inventory Item Details',
+      quantityOnHand: 'Quantity on Hand',
+      stockLevel: 'Stock Level',
+      vsReorder: 'vs. reorder point',
+      category: 'Category',
+      location: 'Location',
+      warehouse: 'Warehouse',
+      reorderPoint: 'Reorder Point',
+      unitsAbove: 'Units Above Reorder Point',
+      unitsBelow: 'Units Below Reorder Point',
+      unitCost: 'Unit Cost',
+      totalValue: 'Total Value',
+      status: 'Status'
+    },
+    cost: {
+      title: '{month} Cost Breakdown',
+      totalCosts: 'Total Costs',
+      procurement: 'Procurement',
+      operational: 'Operational',
+      labor: 'Labor',
+      overhead: 'Overhead',
+      ofTotal: '{percent}% of total'
+    },
+    po: {
+      notes: 'Notes',
+      notesOptional: 'Notes (optional)',
+      invalidQuantity: 'Quantity must be a whole number of at least 1',
+      invalidCost: 'Unit cost must be greater than 0',
+      usdHint: 'Enter amount in USD (approx. {converted})',
+      created: 'Purchase order created',
+      alreadyExists: 'A purchase order already exists for this item. Showing it now.',
+      status: {
+        pending: 'Pending',
+        approved: 'Approved',
+        shipped: 'Shipped',
+        received: 'Received',
+        cancelled: 'Cancelled'
+      }
+    }
   },
 
   common: {

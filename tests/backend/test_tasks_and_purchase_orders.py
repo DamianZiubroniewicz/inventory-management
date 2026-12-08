@@ -123,3 +123,31 @@ class TestQuarterlyReport:
             [o for o in orders if o["order_date"].startswith("2025")]
         )
         assert [q["quarter"] for q in quarters] == sorted(q["quarter"] for q in quarters)
+
+
+class TestReportFilters:
+    """Test suite for the filter parameters on the /api/reports/* endpoints."""
+
+    def test_status_filter_matches_orders_endpoint(self, client):
+        """Test the monthly trend totals equal the filtered /api/orders count."""
+        orders = client.get("/api/orders", params={"status": "Delivered"}).json()
+        trends = client.get("/api/reports/monthly-trends", params={"status": "Delivered"}).json()
+        assert sum(m["order_count"] for m in trends) == len(orders)
+
+    def test_month_filter_limits_quarters(self, client):
+        """Test a quarter filter leaves only that quarter in the quarterly report."""
+        quarters = client.get("/api/reports/quarterly", params={"month": "Q1-2025"}).json()
+        assert [q["quarter"] for q in quarters] == ["Q1-2025"]
+
+    def test_warehouse_filter_reduces_revenue(self, client):
+        """Test filtering by warehouse never increases total revenue."""
+        all_rev = sum(m["revenue"] for m in client.get("/api/reports/monthly-trends").json())
+        wh = client.get("/api/orders").json()[0]["warehouse"]
+        wh_rev = sum(m["revenue"] for m in
+                     client.get("/api/reports/monthly-trends", params={"warehouse": wh}).json())
+        assert 0 < wh_rev <= all_rev
+
+    def test_no_match_returns_empty_list(self, client):
+        """Test filters matching nothing return an empty list, not an error."""
+        resp = client.get("/api/reports/quarterly", params={"warehouse": "Nowhere"})
+        assert resp.status_code == 200 and resp.json() == []
