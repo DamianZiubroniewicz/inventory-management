@@ -4,8 +4,10 @@ export default {
     overview: 'Overview',
     inventory: 'Inventory',
     orders: 'Orders',
+    restocking: 'Restocking',
     finance: 'Finance',
     demandForecast: 'Demand Forecast',
+    reports: 'Reports',
     companyName: 'Catalyst Components',
     subtitle: 'Inventory Management System'
   },
@@ -112,7 +114,12 @@ export default {
     onTimeDelivery: 'On-Time Delivery',
     itemsCount: '{count} items',
     quantity: 'Qty',
+    submittedOrders: 'Submitted Orders',
+    noSubmittedOrders: 'No restocking orders have been submitted yet.',
+    daysLeadTime: '{count} days',
     table: {
+      leadTime: 'Lead Time',
+      total: 'Total',
       orderNumber: 'Order Number',
       orderId: 'Order ID',
       orderDate: 'Order Date',
@@ -126,6 +133,34 @@ export default {
       status: 'Status',
       expectedDelivery: 'Expected Delivery',
       actualDelivery: 'Actual Delivery'
+    }
+  },
+
+  // Restocking
+  restocking: {
+    title: 'Restocking',
+    description: 'Plan purchases within a budget and place a restocking order',
+    budget: 'Budget',
+    plannedSpend: 'Planned Spend',
+    remaining: 'Remaining Budget',
+    sliderLabel: 'Restocking budget',
+    recommendations: 'Recommended Items',
+    empty: 'No items can be restocked with the current budget. Increase the budget to see recommendations.',
+    placeOrder: 'Place Order',
+    submitting: 'Submitting...',
+    orderPlaced: 'Order {orderNumber} placed. Lead time: {days} days.',
+    viewOrders: 'View orders',
+    loadError: 'Failed to load recommendations: {message}',
+    orderError: 'Failed to place order: {message}',
+    table: {
+      sku: 'SKU',
+      item: 'Item',
+      trend: 'Trend',
+      shortfall: 'Shortfall',
+      quantity: 'Order Qty',
+      unitCost: 'Unit Cost',
+      lineTotal: 'Line Total',
+      leadTime: 'Lead Time'
     }
   },
 
@@ -204,6 +239,7 @@ export default {
     shipped: 'Shipped',
     processing: 'Processing',
     backordered: 'Backordered',
+    submitted: 'Submitted',
     inStock: 'In Stock',
     lowStock: 'Low Stock',
     adequate: 'Adequate'
@@ -312,6 +348,28 @@ export default {
   },
 
   // Common
+  purchaseOrder: {
+    createButton: 'Create PO',
+    viewButton: 'View PO',
+    createTitle: 'Create Purchase Order',
+    viewTitle: 'Purchase Order',
+    supplier: 'Supplier Name',
+    quantity: 'Quantity',
+    unitCost: 'Unit Cost',
+    expectedDelivery: 'Expected Delivery Date',
+    notes: 'Notes (optional)',
+    total: 'Total',
+    status: 'Status',
+    created: 'Created',
+    submit: 'Create Purchase Order',
+    sending: 'Creating...',
+    loadError: 'Failed to load purchase order',
+    createError: 'Failed to create purchase order',
+    invalidQuantity: 'Quantity must be a whole number of at least 1',
+    invalidCost: 'Unit cost must be 0 or more',
+    required: 'This field is required'
+  },
+
   common: {
     loading: 'Loading...',
     error: 'Error',

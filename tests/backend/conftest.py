@@ -11,7 +11,16 @@ from fastapi.testclient import TestClient
 server_path = Path(__file__).parent.parent.parent / "server"
 sys.path.insert(0, str(server_path))
 
+import main as main_module
 from main import app
+
+
+@pytest.fixture(autouse=True)
+def reset_mutable_state():
+    """Clear in-memory state created by POST endpoints so tests stay independent."""
+    for store in (main_module.submitted_orders, main_module.tasks, main_module.purchase_orders):
+        store.clear()
+    yield
 
 
 @pytest.fixture

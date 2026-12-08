@@ -4,8 +4,10 @@ export default {
     overview: '概要',
     inventory: '在庫',
     orders: '注文',
+    restocking: '補充発注',
     finance: '財務',
     demandForecast: '需要予測',
+    reports: 'レポート',
     companyName: '触媒コンポーネンツ',
     subtitle: '在庫管理システム'
   },
@@ -112,7 +114,12 @@ export default {
     onTimeDelivery: '定時配達',
     itemsCount: '{count}件',
     quantity: '数量',
+    submittedOrders: '発注済みの補充注文',
+    noSubmittedOrders: '発注済みの補充注文はまだありません。',
+    daysLeadTime: '{count}日',
     table: {
+      leadTime: 'リードタイム',
+      total: '合計',
       orderNumber: '注文番号',
       orderId: '注文ID',
       orderDate: '注文日',
@@ -126,6 +133,34 @@ export default {
       status: 'ステータス',
       expectedDelivery: '予定配達日',
       actualDelivery: '実際の配達日'
+    }
+  },
+
+  // Restocking
+  restocking: {
+    title: '補充発注',
+    description: '予算内で購入を計画し、補充注文を行います',
+    budget: '予算',
+    plannedSpend: '計画支出',
+    remaining: '残り予算',
+    sliderLabel: '補充予算',
+    recommendations: '推奨品目',
+    empty: '現在の予算で補充できる品目はありません。予算を増やすと推奨が表示されます。',
+    placeOrder: '注文する',
+    submitting: '送信中...',
+    orderPlaced: '注文 {orderNumber} を受け付けました。リードタイム: {days}日',
+    viewOrders: '注文を表示',
+    loadError: '推奨の読み込みに失敗しました: {message}',
+    orderError: '注文に失敗しました: {message}',
+    table: {
+      sku: 'SKU',
+      item: '品目',
+      trend: 'トレンド',
+      shortfall: '不足数',
+      quantity: '発注数量',
+      unitCost: '単価',
+      lineTotal: '小計',
+      leadTime: 'リードタイム'
     }
   },
 
@@ -204,6 +239,7 @@ export default {
     shipped: '出荷済み',
     processing: '処理中',
     backordered: 'バックオーダー',
+    submitted: '発注済み',
     inStock: '在庫あり',
     lowStock: '在庫僅少',
     adequate: '適量'
@@ -312,6 +348,28 @@ export default {
   },
 
   // Common
+  purchaseOrder: {
+    createButton: '発注書を作成',
+    viewButton: '発注書を表示',
+    createTitle: '発注書の作成',
+    viewTitle: '発注書',
+    supplier: '仕入先名',
+    quantity: '数量',
+    unitCost: '単価',
+    expectedDelivery: '納品予定日',
+    notes: '備考(任意)',
+    total: '合計',
+    status: 'ステータス',
+    created: '作成日',
+    submit: '発注書を作成',
+    sending: '作成中...',
+    loadError: '発注書の読み込みに失敗しました',
+    createError: '発注書の作成に失敗しました',
+    invalidQuantity: '数量は1以上の整数で入力してください',
+    invalidCost: '単価は0以上で入力してください',
+    required: 'この項目は必須です'
+  },
+
   common: {
     loading: '読み込み中...',
     error: 'エラー',
